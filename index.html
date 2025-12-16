@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CortexCards</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* Custom styles for Glassmorphism/Apple look */
+        .glass-card {
+            /* Light mode default */
+            background-color: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.1);
+        }
+        
+        /* Dark mode override for glass card */
+        .dark .glass-card {
+            background-color: rgba(30, 41, 59, 0.7); /* slate-800 equivalent */
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4);
+        }
+
+        .flashcard-inner {
+            transform-style: preserve-3d;
+            transition: transform 0.6s;
+        }
+        .flashcard.flipped .flashcard-inner {
+            transform: rotateY(180deg);
+        }
+        .flashcard-front, .flashcard-back {
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+            font-size: 1.5rem;
+            line-height: 2rem;
+            text-align: center;
+        }
+        .flashcard-back {
+            transform: rotateY(180deg);
+        }
+        .deck-item:hover .delete-btn {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 min-h-screen p-4 md:p-8 font-sans transition-colors duration-300">
+
+    <div id="app" class="max-w-6xl mx-auto">
+        <header class="flex justify-between items-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-800 dark:text-gray-100 flex items-center">
+                <i data-lucide="blocks" class="w-8 h-8 mr-3 text-blue-500"></i>
+                CortexCards
+            </h1>
+            <div class="flex items-center space-x-4">
+                <button id="dark-mode-toggle" class="p-2 rounded-full text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 transition">
+                    <i id="theme-icon" data-lucide="moon" class="w-6 h-6"></i>
+                </button>
+                <div id="auth-status" class="text-sm text-gray-500 dark:text-gray-400 rounded-full py-1 px-3 bg-white/70 dark:bg-gray-800/70 glass-card">
+                    Loading Auth...
+                </div>
+            </div>
+        </header>
+
+        <div id="main-view" class="space-y-6">
+            <div id="deck-list-view">
+                <div class="flex flex-col md:flex-row justify-between items-center mb-6 space-y-4 md:space-y-0">
+                    <h2 class="text-2xl font-semibold text-gray-700 dark:text-gray-200">My Decks</h2>
+                    <input type="text" id="tag-filter-input" value="" placeholder="Filter by tag (e.g., 'React' or 'Math')" 
+                           class="w-full md:w-64 p-2 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-blue-500 focus:border-blue-500 transition bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100">
+                    <button id="add-deck-btn" disabled class="bg-blue-500 hover:bg-blue-600 text-white font-medium py-3 px-6 rounded-xl shadow-md transition duration-150 flex items-center disabled:opacity-50 disabled:cursor-not-allowed">
+                        <i data-lucide="plus" class="w-5 h-5 mr-1"></i> New Deck
+                    </button>
+                </div>
+                <div id="decks-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                    </div>
+                <p id="empty-decks" class="text-center text-gray-500 dark:text-gray-400 mt-10 hidden">
+                    No decks yet! Click 'New Deck' to get started.
+                </p>
+            </div>
+
+            <div id="study-view" class="hidden">
+                <button id="back-to-decks-btn" class="text-blue-500 hover:text-blue-600 font-medium mb-4 flex items-center">
+                    <i data-lucide="chevron-left" class="w-5 h-5"></i> Back to Decks
+                </button>
+                <div id="study-header" class="flex justify-between items-center mb-6">
+                    <h2 id="study-deck-name" class="text-3xl font-bold text-gray-800 dark:text-gray-100"></h2>
+                    <button id="edit-cards-btn" class="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 font-medium flex items-center">
+                        <i data-lucide="edit" class="w-4 h-4 mr-1"></i> Edit Cards
+                    </button>
+                </div>
+
+                <div class="flex justify-center mb-8">
+                    <div id="flashcard" class="flashcard w-full max-w-2xl h-96 rounded-3xl overflow-hidden glass-card cursor-pointer shadow-xl transform hover:scale-[1.01] transition-all duration-300">
+                        <div class="flashcard-inner relative w-full h-full">
+                            <div id="card-front" class="flashcard-front text-gray-700 dark:text-gray-200">
+                                <span>Select a deck and start studying!</span>
+                            </div>
+                            <div id="card-back" class="flashcard-back bg-blue-50 dark:bg-blue-900 text-blue-800 dark:text-blue-300">
+                                <span>Answer will appear here.</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-center space-x-4">
+                    <button id="prev-card-btn" class="p-3 rounded-full bg-white/80 dark:bg-gray-800/80 glass-card shadow-md text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 transition disabled:opacity-50" disabled>
+                        <i data-lucide="chevron-left" class="w-6 h-6"></i>
+                    </button>
+                    
+                    <button id="shuffle-card-btn" class="p-3 rounded-full bg-white/80 dark:bg-gray-800/80 glass-card shadow-md text-blue-500 dark:text-blue-400 hover:bg-gray-200 dark:hover:bg-gray-700 transition disabled:opacity-50">
+                        <i data-lucide="shuffle" class="w-6 h-6"></i>
+                    </button>
+                    
+                    <button id="flip-card-btn" class="bg-blue-500 hover:bg-blue-600 text-white font-semibold py-3 px-8 rounded-full shadow-lg transition duration-150">
+                        Flip Card
+                    </button>
+                    <button id="next-card-btn" class="p-3 rounded-full bg-white/80 dark:bg-gray-800/80 glass-card shadow-md text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 transition disabled:opacity-50" disabled>
+                        <i data-lucide="chevron-right" class="w-6 h-6"></i>
+                    </button>
+                </div>
+
+                <div id="progress-tracker" class="text-center text-sm text-gray-600 dark:text-gray-400 mt-6">
+                    Card 0 of 0
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="card-editor-modal" class="fixed inset-0 bg-black bg-opacity-30 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="glass-card w-full max-w-2xl rounded-3xl p-6 shadow-2xl">
+            <h3 class="text-2xl font-bold text-gray-800 dark:text-gray-100 mb-6 flex justify-between items-center">
+                <span id="editor-deck-name">Deck Cards</span>
+                <button id="close-card-editor-btn" class="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </h3>
+
+            <div id="card-list" class="max-h-80 overflow-y-auto mb-4 border border-gray-200 dark:border-gray-700 rounded-xl p-3 space-y-3">
+                </div>
+
+            <div class="mb-6">
+                <button id="add-card-btn" class="w-full bg-green-500 hover:bg-green-600 text-white py-2 rounded-xl font-medium transition duration-150 flex items-center justify-center">
+                    <i data-lucide="plus" class="w-4 h-4 mr-1"></i> Add New Card (Scroll down to form)
+                </button>
+            </div>
+
+            <form id="card-form" class="space-y-4 border-t pt-4 border-gray-200 dark:border-gray-700">
+                <h4 class="text-lg font-semibold text-gray-700 dark:text-gray-200">Card Details</h4>
+                <div>
+                    <label for="card-front-input" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Front (Question)</label>
+                    <textarea id="card-front-input" rows="2" class="mt-1 w-full p-3 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-blue-500 focus:border-blue-500 transition bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100" placeholder="e.g., What is the capital of France?"></textarea>
+                </div>
+                <div>
+                    <label for="card-back-input" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Back (Answer)</label>
+                    <textarea id="card-back-input" rows="2" class="mt-1 w-full p-3 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-blue-500 focus:border-blue-500 transition bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100" placeholder="e.g., Paris"></textarea>
+                </div>
+                <div class="flex justify-end">
+                    <button type="submit" id="save-card-btn" class="bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-6 rounded-xl transition duration-150">
+                        Save Card
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <div id="universal-modal" class="fixed inset-0 bg-black bg-opacity-30 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="glass-card w-full max-w-sm rounded-3xl p-6 shadow-2xl">
+            <h3 id="modal-title" class="text-xl font-bold text-gray-800 dark:text-gray-100">Action Required</h3>
+            <p id="modal-message" class="text-gray-600 dark:text-gray-300"></p>
+            
+            <input type="text" id="modal-input" class="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-blue-500 focus:border-blue-500 transition hidden bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100" placeholder="Enter deck name...">
+            
+            <div class="flex justify-end space-x-3 mt-4">
+                <button id="modal-cancel-btn" class="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 font-medium py-2 px-4 rounded-xl transition duration-150">
+                    Cancel
+                </button>
+                <button id="modal-confirm-btn" class="bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded-xl transition duration-150">
+                    Confirm
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, addDoc, setDoc, onSnapshot, collection, deleteDoc, updateDoc, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global Firebase and State variables
+        let app;
+        let db;
+        let auth;
+        let userId = null;
+        let isAuthReady = false; // Flag for when Firebase/Local Mode is ready for commands
+        let isFirebaseEnabled = false; 
+
+        // Application State
+        const state = {
+            decks: [],
+            currentDeck: null,
+            currentCardIndex: 0,
+            isFlipped: false,
+            editingCard: null, 
+            activeTagFilter: '', 
+        };
+
+        // UI Element References
+        let addDeckBtn; 
+        let shuffleCardBtn; // <-- NEW: For the Shuffle Button
+        const htmlEl = document.documentElement;
+        const themeIconEl = document.getElementById('theme-icon');
+        const toggleButton = document.getElementById('dark-mode-toggle');
+        const deckListContainer = document.getElementById('decks-container');
+        const emptyDecksEl = document.getElementById('empty-decks');
+        const deckListView = document.getElementById('deck-list-view');
+        const studyView = document.getElementById('study-view');
+        const flashcardEl = document.getElementById('flashcard');
+        const cardFrontEl = document.getElementById('card-front');
+        const cardBackEl = document.getElementById('card-back');
+        const progressTrackerEl = document.getElementById('progress-tracker');
+        const cardEditorModal = document.getElementById('card-editor-modal');
+        const cardListEl = document.getElementById('card-list');
+        const editorDeckNameEl = document.getElementById('editor-deck-name');
+        const cardFormEl = document.getElementById('card-form');
+        const cardFrontInputEl = document.getElementById('card-front-input');
+        const cardBackInputEl = document.getElementById('card-back-input');
+        const tagFilterInput = document.getElementById('tag-filter-input');
+        
+        // Universal Modal Elements
+        const universalModal = document.getElementById('universal-modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalMessage = document.getElementById('modal-message');
+        const modalInput = document.getElementById('modal-input');
+        const modalCancelBtn = document.getElementById('modal-cancel-btn');
+        const modalConfirmBtn = document.getElementById('modal-confirm-btn');
+
+
+        let isDarkMode = false;
+        
+        /**
+         * Enables UI interaction by setting auth ready and enabling the Add Deck button.
+         * This function is called once the persistence layer (Firebase or Local) is ready.
+         */
+        function enableUI() {
+            isAuthReady = true;
+            if (addDeckBtn) { 
+                addDeckBtn.disabled = false;
+            }
+        }
+
+        // --- Theme Management (Unchanged) ---
+        /**
+         * Applies the theme class and updates the icon.
+         * @param {boolean} isDark 
+         */
+        function applyTheme(isDark) {
+            isDarkMode = isDark;
+            if (isDark) {
+                htmlEl.classList.add('dark');
+                localStorage.setItem('theme', 'dark');
+                themeIconEl.setAttribute('data-lucide', 'sun');
+            } else {
+                htmlEl.classList.remove('dark');
+                localStorage.setItem('theme', 'light');
+                themeIconEl.setAttribute('data-lucide', 'moon');
+            }
+            // Re-render icons to ensure correct theme icon is displayed
+            lucide.createIcons(); 
+        }
+
+        // Load theme preference on script load
+        const storedTheme = localStorage.getItem('theme');
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        applyTheme(storedTheme === 'dark' || (storedTheme === null && prefersDark));
+
+        // --- Local Storage Fallback Functions (Unchanged) ---
+        
+        /** Saves the current deck state to local storage. */
+        function saveDecksLocally() {
+            if (!isFirebaseEnabled) {
+                localStorage.setItem('flashcards_decks', JSON.stringify(state.decks));
+            }
+        }
+
+        /** Loads the initial deck state from local storage. */
+        function loadDecksLocally() {
+            const stored = localStorage.getItem('flashcards_decks');
+            if (stored) {
+                try {
+                    // Re-parse the stored data and set the state
+                    state.decks = JSON.parse(stored);
+                } catch (e) {
+                    console.error("Error parsing local storage decks:", e);
+                    state.decks = [];
+                }
+            }
+            renderDeckList(); // Initial render from loaded data
+        }
+
+
+        // --- New Card Shuffle Logic ---
+
+        /**
+         * Shuffles an array in place (Fisher-Yates algorithm).
+         * @param {Array<any>} array 
+         */
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        /**
+         * Shuffles the cards of the current deck and resets the study view.
+         */
+        function shuffleCards() {
+            if (state.currentDeck && state.currentDeck.cards.length > 1) {
+                shuffleArray(state.currentDeck.cards);
+                // Reset card index to start at the beginning of the new order
+                state.currentCardIndex = 0;
+                renderStudyView();
+            }
+        }
+        
+        // --- Firestore/Persistence Data Management (Unchanged) ---
+
+        /**
+         * Gets the collection reference for the user's flashcards (only used in Firebase mode).
+         * @returns {import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js").CollectionReference}
+         */
+        const getDecksCollectionRef = () => {
+            if (!userId) throw new Error("User ID is not set.");
+            // Private data path: /artifacts/{appId}/users/{userId}/flashcards
+            return collection(db, `artifacts/${appId}/users/${userId}/flashcards`);
+        };
+
+        /**
+         * Sets up the real-time listener for the user's decks (only used in Firebase mode).
+         */
+        function setupRealtimeListeners() {
+            if (!isFirebaseEnabled) return;
+            
+            try {
+                const decksRef = getDecksCollectionRef();
+                onSnapshot(decksRef, (snapshot) => {
+                    state.decks = snapshot.docs.map(doc => ({
+                        id: doc.id,
+                        ...doc.data()
+                    }));
+                    renderDeckList();
+                    // If a deck was selected, update its reference in state
+                    if (state.currentDeck) {
+                        state.currentDeck = state.decks.find(d => d.id === state.currentDeck.id) || null;
+                        if (state.currentDeck) {
+                            renderStudyView();
+                        } else {
+                            // Deck was deleted
+                            showView('deck-list-view');
+                        }
+                    }
+                }, (error) => {
+                    console.error("Error setting up deck listener:", error);
+                });
+            } catch (e) {
+                console.warn("Cannot set up listener before auth is ready.", e);
+            }
+        }
+
+        /**
+         * Creates a new deck.
+         * @param {string} name 
+         */
+        async function createNewDeck(name) {
+            // isAuthReady is true when this function is called because the button is enabled
+            
+            const deckData = {
+                name: name || 'Untitled Deck',
+                cards: [],
+                tags: [],
+                createdAt: new Date().toISOString()
+            };
+
+            if (isFirebaseEnabled) {
+                try {
+                    const decksRef = getDecksCollectionRef();
+                    await addDoc(decksRef, deckData);
+                } catch (e) {
+                    console.error("Error creating deck:", e);
+                }
+            } else {
+                // Local storage logic
+                deckData.id = crypto.randomUUID();
+                state.decks.push(deckData);
+                saveDecksLocally();
+                renderDeckList();
+            }
+        }
+
+        /**
+         * Generic function to update a deck's fields (name, tags).
+         * @param {string} deckId 
+         * @param {object} fieldUpdates 
+         */
+        async function updateDeckField(deckId, fieldUpdates) {
+            if (isFirebaseEnabled) {
+                try {
+                    const deckDocRef = doc(getDecksCollectionRef(), deckId);
+                    await updateDoc(deckDocRef, fieldUpdates);
+                } catch (e) {
+                    console.error("Error updating deck field:", e);
+                }
+            } else {
+                const deck = state.decks.find(d => d.id === deckId);
+                if (deck) {
+                    Object.assign(deck, fieldUpdates);
+                    saveDecksLocally();
+                    renderDeckList(); // Rerender deck list for name/tag updates
+                    if (state.currentDeck && state.currentDeck.id === deckId) {
+                         // Force refresh of study view if current deck name changed
+                         state.currentDeck = deck; 
+                         document.getElementById('study-deck-name').textContent = deck.name;
+                    }
+                }
+            }
+        }
+
+        /**
+         * Updates the name of a deck.
+         * @param {string} deckId 
+         * @param {string} newName 
+         */
+        async function updateDeckName(deckId, newName) {
+            await updateDeckField(deckId, { name: newName });
+        }
+        
+        /**
+         * Updates the tags of a deck.
+         * @param {string} deckId 
+         * @param {string[]} newTags 
+         */
+        async function updateDeckTags(deckId, newTags) {
+            // Clean and normalize tags: trim, convert to lowercase, and ensure uniqueness
+            const cleanedTags = Array.from(new Set(newTags
+                .map(tag => tag.trim().toLowerCase())
+                .filter(tag => tag.length > 0)
+            ));
+            await updateDeckField(deckId, { tags: cleanedTags });
+        }
+
+        /**
+         * Deletes a deck by ID.
+         * @param {string} deckId 
+         */
+        async function deleteDeck(deckId) {
+            if (isFirebaseEnabled) {
+                try {
+                    const deckDocRef = doc(getDecksCollectionRef(), deckId);
+                    await deleteDoc(deckDocRef);
+                } catch (e) {
+                    console.error("Error deleting deck:", e);
+                }
+            } else {
+                // Local storage logic
+                const index = state.decks.findIndex(d => d.id === deckId);
+                if (index > -1) {
+                    state.decks.splice(index, 1);
+                    saveDecksLocally();
+                    renderDeckList();
+                }
+            }
+            
+            // Common logic
+            if (state.currentDeck && state.currentDeck.id === deckId) {
+                state.currentDeck = null;
+                showView('deck-list-view');
+            }
+        }
+
+        /**
+         * Saves or updates a card in the current deck.
+         * @param {string} front 
+         * @param {string} back 
+         * @param {number | null} index Index of the card to update, or null for a new card.
+         * @returns {void}
+         */
+        async function saveCardToDeck(front, back, index) {
+            if (!state.currentDeck) return;
+
+            let cardId = state.editingCard ? state.editingCard.id : crypto.randomUUID();
+            const newCard = { front, back, id: cardId }; 
+
+            const deckData = state.currentDeck;
+            
+            // 1. Modify the local state array
+            if (index !== null && index !== undefined && index >= 0 && index < deckData.cards.length) {
+                // Update existing card: replace at index
+                deckData.cards[index] = newCard;
+            } else {
+                // Add new card
+                deckData.cards.push(newCard);
+            }
+
+            // 2. Persist the change
+            if (isFirebaseEnabled) {
+                const deckDocRef = doc(getDecksCollectionRef(), state.currentDeck.id);
+                try {
+                     await updateDoc(deckDocRef, { cards: deckData.cards });
+                } catch (e) {
+                    console.error("Error saving card:", e);
+                    if (e.code === 'not-found') {
+                        console.error("Deck not found while saving card.");
+                    }
+                }
+            } else {
+                // Local storage logic
+                const localDeck = state.decks.find(d => d.id === state.currentDeck.id);
+                if (localDeck) {
+                     localDeck.cards = deckData.cards;
+                     saveDecksLocally();
+                     // Manually update currentDeck reference after local persistence
+                     state.currentDeck = localDeck; 
+                }
+            }
+            
+            // 3. UI Updates
+            if (index === null) {
+                cardFormEl.reset();
+                state.editingCard = null;
+            }
+            renderCardList();
+            renderStudyView();
+        }
+
+        /**
+         * Deletes a card from the current deck by its unique ID.
+         * @param {string} cardId 
+         */
+        async function deleteCardFromDeck(cardId) {
+            if (!state.currentDeck) return;
+
+            const updatedCards = state.currentDeck.cards.filter(card => card.id !== cardId);
+            
+            // 1. Persist the change
+            if (isFirebaseEnabled) {
+                const deckDocRef = doc(getDecksCollectionRef(), state.currentDeck.id);
+                try {
+                    await updateDoc(deckDocRef, { cards: updatedCards });
+                } catch (e) {
+                    console.error("Error deleting card:", e);
+                }
+            } else {
+                // Local storage logic
+                const localDeck = state.decks.find(d => d.id === state.currentDeck.id);
+                if (localDeck) {
+                    localDeck.cards = updatedCards;
+                    saveDecksLocally();
+                    // Manually update currentDeck reference after local persistence
+                    state.currentDeck = localDeck; 
+                }
+            }
+        }
+
+
+        // --- UI Rendering and Interaction (Unchanged logic) ---
+
+        /**
+         * Toggles the main view between deck list and study mode.
+         * @param {'deck-list-view' | 'study-view'} viewId 
+         */
+        function showView(viewId) {
+            deckListView.classList.toggle('hidden', viewId !== 'deck-list-view');
+            studyView.classList.toggle('hidden', viewId !== 'study-view');
+            
+            // Re-render icons after view change
+            lucide.createIcons();
+        }
+
+        /**
+         * Shows the universal modal for confirmation or input.
+         * @param {'prompt'|'confirm'} type The type of interaction.
+         * @param {string} title The modal title.
+         * @param {string} message The instruction or confirmation message.
+         * @param {string} [defaultValue=''] Default value for prompt input.
+         * @returns {Promise<string | boolean>} Resolves with the input string (prompt) or true/false (confirm).
+         */
+        function showUniversalModal(type, title, message, defaultValue = '') {
+            return new Promise(resolve => {
+                modalTitle.textContent = title;
+                modalMessage.textContent = message;
+                
+                // Configure based on type
+                if (type === 'prompt') {
+                    modalInput.classList.remove('hidden');
+                    modalInput.value = defaultValue;
+                    modalInput.focus();
+                } else { // 'confirm'
+                    modalInput.classList.add('hidden');
+                }
+                
+                // Show modal
+                universalModal.classList.remove('hidden');
+                universalModal.classList.add('flex');
+
+                // Cleanup function
+                const cleanup = (result) => {
+                    universalModal.classList.add('hidden');
+                    universalModal.classList.remove('flex');
+                    modalConfirmBtn.removeEventListener('click', confirmHandler);
+                    modalCancelBtn.removeEventListener('click', cancelHandler);
+                    resolve(result);
+                };
+
+                // Handlers
+                const confirmHandler = () => {
+                    if (type === 'prompt') {
+                        cleanup(modalInput.value.trim());
+                    } else {
+                        cleanup(true);
+                    }
+                };
+                
+                const cancelHandler = () => {
+                    if (type === 'prompt') {
+                        cleanup(null); // Return null for prompt cancellation
+                    } else {
+                        cleanup(false); // Return false for confirm cancellation
+                    }
+                };
+                
+                modalConfirmBtn.addEventListener('click', confirmHandler);
+                modalCancelBtn.addEventListener('click', cancelHandler);
+            });
+        }
+
+
+        /**
+         * Renders the list of decks in the Deck List View, applying the current tag filter.
+         */
+        function renderDeckList() {
+            deckListContainer.innerHTML = '';
+            
+            const filter = state.activeTagFilter.toLowerCase();
+            
+            // 1. Filtering Logic
+            const filteredDecks = state.decks.filter(deck => {
+                if (!filter) return true; // Show all if no filter
+                
+                // Ensure tags is an array, default to empty array
+                const tags = deck.tags || [];
+                
+                // Check if any tag contains the filter string
+                return tags.some(tag => tag.includes(filter));
+            });
+
+            emptyDecksEl.classList.toggle('hidden', filteredDecks.length > 0);
+
+            filteredDecks.forEach(deck => {
+                const cardCount = deck.cards ? deck.cards.length : 0;
+                const deckTags = deck.tags || [];
+                
+                // Tag Badges HTML
+                const tagsHtml = deckTags.map(tag => `
+                    <span class="text-xs font-semibold inline-block py-1 px-3 rounded-full 
+                        bg-indigo-100 dark:bg-indigo-900 text-indigo-600 dark:text-indigo-300 
+                        last:mr-0 mr-1 mt-1 transition-colors duration-150">
+                        ${tag}
+                    </span>
+                `).join('');
+
+                const deckItem = document.createElement('div');
+                deckItem.className = 'glass-card rounded-2xl p-6 shadow-md hover:shadow-lg transition duration-200 cursor-pointer deck-item relative';
+                deckItem.innerHTML = `
+                    <div class="absolute top-3 right-3 opacity-0 transition-opacity delete-btn">
+                        <button data-deck-id="${deck.id}" class="delete-deck-btn text-red-500 hover:text-red-700 p-1 rounded-full bg-white/50 dark:bg-gray-800/50">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <div class="flex items-center justify-between mb-4">
+                         <h3 class="text-xl font-semibold text-gray-800 dark:text-gray-100 truncate">${deck.name}</h3>
+                         <div class="flex space-x-2">
+                            <button data-deck-id="${deck.id}" class="edit-deck-tags-btn text-gray-400 dark:text-gray-500 hover:text-green-500 p-1 rounded-full">
+                                <i data-lucide="tag" class="w-4 h-4"></i>
+                            </button>
+                            <button data-deck-id="${deck.id}" class="edit-deck-name-btn text-gray-400 dark:text-gray-500 hover:text-blue-500 p-1 rounded-full">
+                                <i data-lucide="pencil" class="w-4 h-4"></i>
+                            </button>
+                         </div>
+                    </div>
+                    <p class="text-sm text-gray-500 dark:text-gray-400 mb-2">${cardCount} ${cardCount === 1 ? 'Card' : 'Cards'}</p>
+                    <div class="flex flex-wrap mb-4 h-12 overflow-hidden">
+                        ${tagsHtml}
+                    </div>
+                    <button class="w-full mt-2 bg-blue-100 dark:bg-blue-800 text-blue-600 dark:text-blue-200 hover:bg-blue-200 dark:hover:bg-blue-700 py-2 rounded-xl text-sm font-medium study-deck-btn" data-deck-id="${deck.id}">
+                        Study Deck
+                    </button>
+                `;
+                deckListContainer.appendChild(deckItem);
+            });
+
+            // Re-render icons for new elements
+            lucide.createIcons();
+        }
+
+        /**
+         * Renders the current card and progress in the Study View.
+         */
+        function renderStudyView() {
+            if (!state.currentDeck || !state.currentDeck.cards || state.currentDeck.cards.length === 0) {
+                document.getElementById('study-deck-name').textContent = state.currentDeck ? state.currentDeck.name : 'No Deck Selected';
+                cardFrontEl.innerHTML = '<span class="text-gray-500 dark:text-gray-400">No cards in this deck.</span>';
+                cardBackEl.innerHTML = '<span class="text-gray-500 dark:text-gray-400">Please add cards in the editor.</span>';
+                document.getElementById('prev-card-btn').disabled = true;
+                document.getElementById('next-card-btn').disabled = true;
+                document.getElementById('flip-card-btn').disabled = true;
+                if (shuffleCardBtn) shuffleCardBtn.disabled = true;
+                progressTrackerEl.textContent = 'Card 0 of 0';
+                return;
+            }
+
+            // Reset index if it's out of bounds (e.g. after card deletion)
+            if (state.currentCardIndex >= state.currentDeck.cards.length) {
+                state.currentCardIndex = 0;
+            }
+
+            const card = state.currentDeck.cards[state.currentCardIndex];
+            const totalCards = state.currentDeck.cards.length;
+
+            document.getElementById('study-deck-name').textContent = state.currentDeck.name;
+            
+            // Set card content
+            cardFrontEl.textContent = card.front;
+            cardBackEl.textContent = card.back;
+            
+            // Update progress
+            progressTrackerEl.textContent = `Card ${state.currentCardIndex + 1} of ${totalCards}`;
+
+            // Update navigation buttons state
+            document.getElementById('prev-card-btn').disabled = state.currentCardIndex === 0;
+            document.getElementById('next-card-btn').disabled = state.currentCardIndex >= totalCards - 1;
+            document.getElementById('flip-card-btn').disabled = false;
+            if (shuffleCardBtn) shuffleCardBtn.disabled = totalCards <= 1;
+
+            // Ensure card is unflipped on render
+            state.isFlipped = false;
+            flashcardEl.classList.remove('flipped');
+        }
+
+        /**
+         * Renders the list of cards in the Card Editor Modal.
+         */
+        function renderCardList() {
+            cardListEl.innerHTML = '';
+            if (!state.currentDeck || !state.currentDeck.cards || state.currentDeck.cards.length === 0) {
+                cardListEl.innerHTML = '<p class="text-center text-gray-500 dark:text-gray-400 py-4">No cards yet.</p>';
+                return;
+            }
+            
+            state.currentDeck.cards.forEach((card, index) => {
+                const cardItem = document.createElement('div');
+                // Updated colors for card list items
+                cardItem.className = 'flex justify-between items-center p-3 bg-gray-50 dark:bg-gray-800 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-700 transition';
+                cardItem.innerHTML = `
+                    <p class="text-sm font-medium text-gray-700 dark:text-gray-200 truncate">${card.front}</p>
+                    <div class="flex space-x-2">
+                        <button data-card-id="${card.id}" data-index="${index}" class="edit-card-btn text-blue-500 hover:text-blue-700 p-1">
+                            <i data-lucide="pencil" class="w-4 h-4"></i>
+                        </button>
+                        <button data-card-id="${card.id}" class="delete-card-btn text-red-500 hover:text-red-700 p-1">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                `;
+                cardListEl.appendChild(cardItem);
+            });
+            
+            lucide.createIcons();
+            
+            // If editing a card, populate the form
+            if (state.editingCard) {
+                cardFrontInputEl.value = state.editingCard.front;
+                cardBackInputEl.value = state.editingCard.back;
+            } else {
+                cardFormEl.reset();
+            }
+        }
+        
+        // --- Event Listeners ---
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            // Initial view setup
+            showView('deck-list-view');
+            
+            // --- MODIFIED: Get the element references here where they are guaranteed to exist ---
+            addDeckBtn = document.getElementById('add-deck-btn'); 
+            shuffleCardBtn = document.getElementById('shuffle-card-btn'); // <-- NEW: Assign Shuffle Button
+            
+            // --------------------------------------------------------------------------------
+            // --- INITIALIZATION LOGIC (Moved here to ensure DOM elements exist) ---
+            // --------------------------------------------------------------------------------
+            
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            // Graceful parsing of config
+            let firebaseConfig = {};
+            try {
+                firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+            } catch(e) {
+                console.error("Error parsing __firebase_config:", e);
+            }
+
+            if (Object.keys(firebaseConfig).length > 0 && firebaseConfig.apiKey) {
+                // FIREBASE ENABLED MODE
+                isFirebaseEnabled = true;
+                setLogLevel('debug');
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                // 1. Authentication Handler
+                onAuthStateChanged(auth, async (user) => {
+                    const authStatusEl = document.getElementById('auth-status');
+                    if (user) {
+                        userId = user.uid;
+                        authStatusEl.textContent = `User ID: ${userId.substring(0, 8)}...`;
+                        setupRealtimeListeners();
+                        enableUI(); // Ready after sign-in and listener setup
+                    } else {
+                        // Sign in using the custom token or anonymously if not available
+                        try {
+                            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                                await signInWithCustomToken(auth, __initial_auth_token);
+                            } else {
+                                await signInAnonymously(auth);
+                            }
+                        } catch (error) {
+                            console.error("Firebase Auth Error:", error);
+                            authStatusEl.textContent = 'Auth Failed';
+                            // If auth fails, we should just wait for a successful sign-in.
+                        }
+                    }
+                });
+            } else {
+                // LOCAL STORAGE FALLBACK (DEMO MODE)
+                document.getElementById('auth-status').textContent = 'Demo Mode (Offline)';
+                console.warn("Firebase configuration is missing. Running in local storage mode.");
+                loadDecksLocally(); // Load local data immediately
+                enableUI(); // Ready immediately
+            }
+
+            // --------------------------------------------------------------------------------
+            // --- END INITIALIZATION LOGIC BLOCK ---
+            // --------------------------------------------------------------------------------
+            
+            // Theme toggle listener
+            toggleButton.addEventListener('click', () => {
+                applyTheme(!isDarkMode);
+            });
+            
+            // Tag filter input listener
+            tagFilterInput.addEventListener('input', (e) => {
+                state.activeTagFilter = e.target.value.trim();
+                renderDeckList();
+            });
+
+
+            // 1. Deck List Event Delegation
+            addDeckBtn.addEventListener('click', async () => {
+                // isAuthReady check is no longer needed here as the button's disabled state handles it.
+
+                // Replace prompt with custom modal
+                const name = await showUniversalModal('prompt', 'New Deck Name', 'Enter the name for your new flashcard deck:', 'My Awesome Deck');
+
+                if (name && name.trim()) {
+                    createNewDeck(name.trim());
+                }
+            });
+
+            deckListContainer.addEventListener('click', async (e) => {
+                const target = e.target.closest('.study-deck-btn');
+                if (target) {
+                    const deckId = target.dataset.deckId;
+                    state.currentDeck = state.decks.find(d => d.id === deckId);
+                    state.currentCardIndex = 0;
+                    if (state.currentDeck) {
+                        showView('study-view');
+                        renderStudyView();
+                    }
+                    return;
+                }
+
+                const deleteBtn = e.target.closest('.delete-deck-btn');
+                if (deleteBtn) {
+                    const deckId = deleteBtn.dataset.deckId;
+                    const deckName = state.decks.find(d => d.id === deckId)?.name || 'this deck';
+                    
+                    // Replace confirm with custom modal
+                    const confirmed = await showUniversalModal('confirm', 'Confirm Deletion', `Are you sure you want to delete the deck: "${deckName}"? This cannot be undone.`);
+
+                    if (confirmed) {
+                        deleteDeck(deckId);
+                    }
+                    return;
+                }
+
+                const editNameBtn = e.target.closest('.edit-deck-name-btn');
+                if (editNameBtn) {
+                    const deckId = editNameBtn.dataset.deckId;
+                    const deck = state.decks.find(d => d.id === deckId);
+                    
+                    // Replace prompt with custom modal
+                    const newName = await showUniversalModal('prompt', 'Edit Deck Name', 'Change the name of your deck:', deck ? deck.name : '');
+
+                    if (newName && newName.trim() && newName.trim() !== deck.name) {
+                        updateDeckName(deckId, newName.trim());
+                    }
+                    return;
+                }
+                
+                const editTagsBtn = e.target.closest('.edit-deck-tags-btn');
+                if (editTagsBtn) {
+                    const deckId = editTagsBtn.dataset.deckId;
+                    const deck = state.decks.find(d => d.id === deckId);
+                    const currentTags = deck.tags ? deck.tags.join(', ') : '';
+                    
+                    // Use prompt modal for tag editing
+                    const newTagsString = await showUniversalModal('prompt', 'Edit Tags', 'Enter tags separated by commas (e.g., Math, Science, Fun):', currentTags);
+
+                    if (newTagsString !== null) {
+                        const newTags = newTagsString.split(',').map(tag => tag.trim()).filter(tag => tag.length > 0);
+                        updateDeckTags(deckId, newTags);
+                    }
+                    return;
+                }
+            });
+
+            // 2. Study View Listeners
+            document.getElementById('back-to-decks-btn').addEventListener('click', () => {
+                state.currentDeck = null;
+                showView('deck-list-view');
+            });
+
+            document.getElementById('flip-card-btn').addEventListener('click', () => {
+                state.isFlipped = !state.isFlipped;
+                flashcardEl.classList.toggle('flipped', state.isFlipped);
+            });
+            
+            flashcardEl.addEventListener('click', (e) => {
+                 if (state.currentDeck && state.currentDeck.cards && state.currentDeck.cards.length > 0) {
+                     state.isFlipped = !state.isFlipped;
+                     flashcardEl.classList.toggle('flipped', state.isFlipped);
+                 }
+            });
+            
+            // NEW Shuffle Button Listener
+            shuffleCardBtn.addEventListener('click', () => {
+                shuffleCards();
+            });
+
+
+            document.getElementById('next-card-btn').addEventListener('click', () => {
+                if (state.currentDeck && state.currentCardIndex < state.currentDeck.cards.length - 1) {
+                    state.currentCardIndex++;
+                    renderStudyView();
+                }
+            });
+
+            document.getElementById('prev-card-btn').addEventListener('click', () => {
+                if (state.currentCardIndex > 0) {
+                    state.currentCardIndex--;
+                    renderStudyView();
+                }
+            });
+            
+            document.getElementById('edit-cards-btn').addEventListener('click', () => {
+                if (state.currentDeck) {
+                    editorDeckNameEl.textContent = `${state.currentDeck.name} Cards`;
+                    state.editingCard = null; // Reset form to 'Add New Card' state
+                    renderCardList();
+                    cardEditorModal.classList.remove('hidden');
+                    cardEditorModal.classList.add('flex');
+                }
+            });
+
+            // 3. Card Editor Modal Listeners
+            document.getElementById('close-card-editor-btn').addEventListener('click', () => {
+                cardEditorModal.classList.add('hidden');
+                cardEditorModal.classList.remove('flex');
+                state.editingCard = null; // Clear editing state
+                cardFormEl.reset();
+                renderStudyView(); // Refresh study view in case cards were added/deleted
+            });
+            
+            document.getElementById('add-card-btn').addEventListener('click', () => {
+                state.editingCard = null;
+                cardFormEl.reset();
+                cardFrontInputEl.focus(); // Focus on front input to make adding fast
+            });
+
+            cardFormEl.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const front = cardFrontInputEl.value.trim();
+                const back = cardBackInputEl.value.trim();
+
+                if (!front || !back) {
+                    console.warn("Front and Back fields must be filled.");
+                    return;
+                }
+
+                // Determine if we are updating an existing card or adding a new one
+                let cardIndex = null;
+                if (state.editingCard) {
+                    // Find the index of the card being edited
+                    cardIndex = state.currentDeck.cards.findIndex(card => card.id === state.editingCard.id);
+                }
+                
+                // If index is not found (-1), it will be null, and saveCardToDeck will add a new one.
+                saveCardToDeck(front, back, cardIndex === -1 ? null : cardIndex);
+            });
+            
+            cardListEl.addEventListener('click', async (e) => {
+                const editBtn = e.target.closest('.edit-card-btn');
+                if (editBtn) {
+                    const cardId = editBtn.dataset.cardId;
+                    const card = state.currentDeck.cards.find(c => c.id === cardId);
+                    if (card) {
+                        state.editingCard = card;
+                        cardFrontInputEl.value = card.front;
+                        cardBackInputEl.value = card.back;
+                        // Focus on the form after filling it
+                        cardFrontInputEl.focus();
+                    }
+                    return;
+                }
+
+                const deleteBtn = e.target.closest('.delete-card-btn');
+                if (deleteBtn) {
+                    const cardId = deleteBtn.dataset.cardId;
+                    
+                    // Replace confirm with custom modal
+                    const confirmed = await showUniversalModal('confirm', 'Confirm Card Deletion', 'Are you sure you want to delete this card?');
+
+                    if (confirmed) {
+                        deleteCardFromDeck(cardId);
+                        state.editingCard = null;
+                        cardFormEl.reset(); // Clear the form if the card being edited was deleted
+                        renderCardList(); // Refresh list immediately
+                        renderStudyView(); // Refresh study view
+                    }
+                    return;
+                }
+            });
+
+        });
+    </script>
+
+</body>
+</html>
